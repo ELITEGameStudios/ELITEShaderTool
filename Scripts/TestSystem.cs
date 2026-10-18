@@ -20,6 +20,7 @@ namespace ELITEShaderTool
         bool currentlyCompiling, refreshing, environmentExists, shaderDataErrorBlockade;
         bool ReadyForSetup => ToolConfig.Instance.WorkspacePath != "null";
         public static Asset<Texture2D> mainRect;
+        public string HelperLibPath => "/HelperLib.hlsl";
         ELITEShaderTool ModScript => Mod as ELITEShaderTool;
 
         public struct LiveShaderData
@@ -156,6 +157,16 @@ namespace ELITEShaderTool
             string fxFilePath = $@"{effectEnvironmentPath}\{name}.fx";
             string jsonFilePath = $@"{effectEnvironmentPath}\{name}.json";
 
+            if(!File.Exists(workspace+HelperLibPath)) {
+                // Adds template .fx
+                byte[] templateBytes = File.ReadAllBytes(ModScript.GetModDirectory()+@"\Assets\HelperLib.hlsl");
+
+                using (FileStream newFile = File.Create(workspace+HelperLibPath) )
+                {
+                    newFile.Write(templateBytes);
+                }; 
+            }
+
             if(!File.Exists(fxFilePath)) {
                 // Adds template .fx
                 byte[] templateBytes = File.ReadAllBytes(ModScript.GetModDirectory()+@"\Assets\TemplateFiles\TemplateEffect.fx");
@@ -261,7 +272,7 @@ namespace ELITEShaderTool
 				compiler.StartInfo.UseShellExecute = false;
                 // Main.NewText(Directory.Exists(GetModDirectory()+@"\FXC") + " - if fxc directory exists");
 
-                compiler.StartInfo.Arguments = "/Zi /Gec /T "+GetModelArgument(modelType)+" /Fo "+effectName+".fxc "+effectName+".fx";
+                compiler.StartInfo.Arguments = $"""/I "../"/Zi /Gec /T {GetModelArgument(modelType)} /Fo {effectName}.fxc {effectName}.fx""";
 
                 compiler.StartInfo.RedirectStandardOutput = true;
 				compiler.StartInfo.RedirectStandardError = true;
