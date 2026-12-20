@@ -8,7 +8,7 @@ In the JSON file, add:
 
 "IsScreenShader" : true 
 
-to the file, and the tool will treat this as a screen shader!
+to the file, and the tool will treat the texture binded to the register s0 as a screen shader!
 
 --- KNOWN CRASHES, BUGS, CONCERNS ---
 
