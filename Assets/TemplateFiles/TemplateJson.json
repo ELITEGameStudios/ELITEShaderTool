@@ -24,5 +24,6 @@
     "BoolParams":{
         "showUV": false,
         "showTexture": true
-    }
+    },
+    "IsScreenShader": true
 }

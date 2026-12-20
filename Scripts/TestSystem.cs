@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using Terraria;
+using Terraria.Graphics.Effects;
 using Terraria.Graphics.Shaders;
 using Terraria.ModLoader;
 
@@ -17,7 +18,7 @@ namespace ELITEShaderTool
 
         int timer;
         int timeUntilRefresh => ToolConfig.Instance.TicksUntilRefresh > 0 ? ToolConfig.Instance.TicksUntilRefresh  : 120;
-        bool currentlyCompiling, refreshing, environmentExists, shaderDataErrorBlockade;
+        bool currentlyCompiling, refreshing, environmentExists, shaderDataErrorBlockade, frameOfNewScreenEffect;
         bool ReadyForSetup => ToolConfig.Instance.WorkspacePath != "null";
         public static Asset<Texture2D> mainRect;
         public string HelperLibPath => "/HelperLib.hlsl";
@@ -31,7 +32,7 @@ namespace ELITEShaderTool
             public string FXFilePath;
             public string FXFileString, JSONFileString;
             public byte[] compiledFXCBytes;
-            public bool useable;
+            public bool useable, isScreenShader;
             public string shaderDirectory;
             public string textureDirectory;
             public string pathOfJSONFile; //=> $@"{shaderDirectory}\{effectName}.json";
@@ -84,8 +85,8 @@ namespace ELITEShaderTool
                         if (finishedSetup)
                         {
                             shaderData.useable = true;
-                            shaderData.JSONFileString = File.ReadAllText(shaderData.pathOfJSONFile);
                             activeDisplayedShader = shaderData;
+                            shaderData.JSONFileString = File.ReadAllText(shaderData.pathOfJSONFile);
                         }
                         else
                         {
@@ -103,18 +104,42 @@ namespace ELITEShaderTool
 
             public static bool SetupShaderData(LiveShaderData liveShaderData)
             {
-                JSONBasedShaderData outData = new JSONBasedShaderData(liveShaderData);
-                // Main.NewText(outData);
+                JSONShaderParameters parameters = JSONBasedShaderData.DeserializeJSONFile(liveShaderData.pathOfJSONFile);
+
+                // ShaderData outData = new JSONScreenBasedShaderData(liveShaderData, parameters);
+                ShaderData outData = 
+                    parameters.IsScreenShader ? 
+                        new JSONScreenBasedShaderData(liveShaderData, parameters):
+                        new JSONBasedShaderData(liveShaderData, parameters);
+                
                 if(outData != null)
                 {
-                    GameShaders.Misc[liveShaderData.shaderDataKey] = outData;
+                    liveShaderData.isScreenShader = parameters.IsScreenShader;
+                    if(!liveShaderData.isScreenShader)
+                    {
+                        screen = false;
+                        GameShaders.Misc[liveShaderData.shaderDataKey] = outData as JSONBasedShaderData;
+                        activeDisplayedShader = liveShaderData;
+                        Main.NewText("Loaded normal shader");
+                    }
+                    else
+                    {
+                        screen = true;
+                        Filters.Scene.Bind( liveShaderData.shaderDataKey, new Filter(outData as JSONScreenBasedShaderData, EffectPriority.VeryHigh));
+                        Filters.Scene[liveShaderData.shaderDataKey].Load();
+                        activeDisplayedShader = liveShaderData;
+                        Main.NewText("Loaded screen shader");
+                        
+                    }
                     return true;
                 }
                 return false;
             }
         }
 
+
         public static LiveShaderData activeDisplayedShader;
+        public static bool screen;
 
         public override void Load()
         {
@@ -220,8 +245,10 @@ namespace ELITEShaderTool
         public async void RefreshEffects()
         {
             refreshing = true;
-            if (activeDisplayedShader.CheckFXFileLiveChanges())
+            if (activeDisplayedShader.CheckFXFileLiveChanges() || activeDisplayedShader.CheckJSONFileLiveChanges())
             {
+                StopRenderingScreenEffects();
+
                 if (await CompileFXCFile(activeDisplayedShader.effectName, activeDisplayedShader.shaderDirectory))
                 {
                     LiveShaderData.SetupEffectByFXC(activeDisplayedShader);                    
@@ -231,14 +258,14 @@ namespace ELITEShaderTool
                     Main.NewText("Change in .fx file detected, but couldnt compile new FXC");
                 }
             }
-            else if(activeDisplayedShader.CheckJSONFileLiveChanges())
-            {
-                LiveShaderData.SetupEffectByFXC(activeDisplayedShader);
-            }
-            else
-            {
-                // Main.NewText("Change in .fx file not detected. Resuming as normal.");
-            }
+            // else if(activeDisplayedShader.CheckJSONFileLiveChanges())
+            // {
+            //     LiveShaderData.SetupEffectByFXC(activeDisplayedShader);
+            // }
+            // else
+            // {
+            //     // Main.NewText("Change in .fx file not detected. Resuming as normal.");
+            // }
 
             refreshing = false;
         }
@@ -320,36 +347,80 @@ namespace ELITEShaderTool
 
         public override void PostDrawInterface(SpriteBatch spriteBatch)
         {
+            if(Main.dedServ) return;
+            if(frameOfNewScreenEffect){frameOfNewScreenEffect = false; return;}
             if(!environmentExists || shaderDataErrorBlockade) return;
 
             if(activeDisplayedShader.useable && ToolConfig.Instance.showQuad)
             {
-                Vector2 screenMiddle = new Vector2(Main.screenWidth, Main.screenHeight)/2;
-                Vector2 rectOffset = new Vector2(ToolConfig.Instance.PreviewEffectSizeX, ToolConfig.Instance.PreviewEffectSizeY)/2;
-                Vector2 mainOffset = new Vector2(ToolConfig.Instance.PreviewOffsetX, ToolConfig.Instance.PreviewOffsetY);
-                Vector2 final = screenMiddle + mainOffset;
-
-                spriteBatch.End();
-                GameShaders.Misc[activeDisplayedShader.shaderDataKey].Apply();
-                spriteBatch.Begin(SpriteSortMode.Immediate, ToolConfig.Instance.GetBlending(), SamplerState.LinearWrap, DepthStencilState.None, RasterizerState.CullNone, activeDisplayedShader.tangibleEffect.Value, Main.GameViewMatrix.TransformationMatrix);
-                
-                // Draw plane here
-                spriteBatch.Draw(
-                    mainRect.Value, 
-                    new Rectangle((int)final.X, (int)final.Y, ToolConfig.Instance.PreviewEffectSizeX, ToolConfig.Instance.PreviewEffectSizeY),
-                    null,
-                    // new Rectangle((int)Main.player[0].Center.X - (int)Main.screenPosition.X, (int)Main.player[0].Center.Y - (int)Main.screenPosition.Y, ToolConfig.Instance.PreviewEffectSizeX, ToolConfig.Instance.PreviewEffectSizeY),
-                    Color.White,
-                    0,
-                    Vector2.Zero,
-                    SpriteEffects.None,
-                    0);// null, Color.White, 0, Vector2.Zero, SpriteEffect(), 0);
-                
-                spriteBatch.End();
-                spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
-                
+                // RenderOnScreen();
+                Main.NewText(screen);
+                if (screen)
+                {
+                    RenderOnScreen();
+                }
+                else
+                {
+                    RenderOnQuad(spriteBatch);
+                }
+            }
+            else
+            {
+                StopRenderingScreenEffects();
             }
         
+        }
+
+        void RenderOnScreen()
+        {
+            if (!Filters.Scene[activeDisplayedShader.shaderDataKey].Active)
+            {
+                Filters.Scene.Activate(activeDisplayedShader.shaderDataKey);
+            }
+            Filters.Scene[activeDisplayedShader.shaderDataKey].GetShader().UseProgress(Main.GlobalTimeWrappedHourly);
+        }
+
+        void StopRenderingScreenEffects()
+        {
+            if(Main.dedServ) return;
+            frameOfNewScreenEffect = true;
+            try
+            {
+                Filters.Scene.Deactivate(activeDisplayedShader.shaderDataKey);
+                Filters.Scene[activeDisplayedShader.shaderDataKey].Opacity = 0;
+                Filters.Scene[activeDisplayedShader.shaderDataKey].Active = false;
+            }
+            catch{}
+        }
+
+        void RenderOnQuad(SpriteBatch spriteBatch)
+        {
+            // StopRenderingScreenEffects();
+
+            Vector2 screenMiddle = new Vector2(Main.screenWidth, Main.screenHeight)/2;
+            Vector2 rectOffset = new Vector2(ToolConfig.Instance.PreviewEffectSizeX, ToolConfig.Instance.PreviewEffectSizeY)/2;
+            Vector2 mainOffset = new Vector2(ToolConfig.Instance.PreviewOffsetX, ToolConfig.Instance.PreviewOffsetY);
+            Vector2 final = screenMiddle + mainOffset;
+
+            spriteBatch.End();
+            GameShaders.Misc[activeDisplayedShader.shaderDataKey].Apply();
+            spriteBatch.Begin(SpriteSortMode.Immediate, ToolConfig.Instance.GetBlending(), SamplerState.LinearWrap, DepthStencilState.None, RasterizerState.CullNone, activeDisplayedShader.tangibleEffect.Value, Main.GameViewMatrix.TransformationMatrix);
+            
+            // Draw plane here
+            spriteBatch.Draw(
+                mainRect.Value, 
+                new Rectangle((int)final.X, (int)final.Y, ToolConfig.Instance.PreviewEffectSizeX, ToolConfig.Instance.PreviewEffectSizeY),
+                null,
+                // new Rectangle((int)Main.player[0].Center.X - (int)Main.screenPosition.X, (int)Main.player[0].Center.Y - (int)Main.screenPosition.Y, ToolConfig.Instance.PreviewEffectSizeX, ToolConfig.Instance.PreviewEffectSizeY),
+                Color.White,
+                0,
+                Vector2.Zero,
+                SpriteEffects.None,
+                0);// null, Color.White, 0, Vector2.Zero, SpriteEffect(), 0);
+            
+            spriteBatch.End();
+            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, Main.DefaultSamplerState, DepthStencilState.None, Main.Rasterizer, null, Main.GameViewMatrix.TransformationMatrix);
+            Main.NewText("Drew");
         }
     
         public void BlockadeRendering()

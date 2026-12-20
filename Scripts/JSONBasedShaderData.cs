@@ -14,28 +14,37 @@ namespace ELITEShaderTool.Scripts
     public class JSONBasedShaderData : MiscShaderData
     {
         public JSONShaderParameters jsonFile;
-        public string jsonString;
         public LiveShaderData inputShaderData;
         public SamplerState samplerState;
         public Dictionary<string, StoredTexture> storedTextures;
         public float timeOnStart;
 
 
-        public JSONBasedShaderData(LiveShaderData liveShaderData) : base(liveShaderData.tangibleEffect, liveShaderData.passName)
+        public JSONBasedShaderData(LiveShaderData liveShaderData, JSONShaderParameters jsonFile) : base(liveShaderData.tangibleEffect, liveShaderData.passName)
         {
             inputShaderData = liveShaderData;
             samplerState = SamplerState.LinearWrap;
-            jsonFile = DeserializeJSONFile(liveShaderData.pathOfJSONFile);
+            this.jsonFile = jsonFile;
             timeOnStart = Main.GlobalTimeWrappedHourly;
             Apply();
         }
 
-        public JSONShaderParameters DeserializeJSONFile(string path)
+        public static JSONShaderParameters DeserializeJSONFile(string path)
         {
             if(!File.Exists(path)){return null;}
 
-            jsonString = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<JSONShaderParameters>(jsonString);
+            var jsonString = File.ReadAllText(path);
+            var deserialized = JsonSerializer.Deserialize<JSONShaderParameters>(jsonString);
+
+            // foreach (string key in deserialized.TextureParams.Keys)
+            // {
+            //     if(key == "_screen")
+            //     {
+            //         deserialized.IsScreenShader = true;
+            //         break;
+            //     }
+            // }
+            return deserialized;
         }
         
 
@@ -113,9 +122,23 @@ namespace ELITEShaderTool.Scripts
         public void SetTextureFromPath(string texturePath, string parameter, int buffer){
             if(!File.Exists($@"{inputShaderData.textureDirectory}\{texturePath}"))
             {
-                Main.NewText($"Warning: {texturePath} does not exist in {ToolConfig.Instance.TextureSubdirectorySuffix} folder. fix '{parameter}' parameter in the .json to fix");
-                ELITEShaderTool.Instance.MainSystem.BlockadeRendering();
-                return;
+                // Screen texture support
+                // if (texturePath == "_screen")
+                // {
+                //     Texture2D texture = Main.screenTarget;
+                //     Main.graphics.GraphicsDevice.Textures[buffer] = texture;
+                //     Main.graphics.GraphicsDevice.SamplerStates[buffer] = samplerState;
+
+                //     base.Shader.Parameters[parameter+"Size"]?.SetValue(new Vector2(texture.Width, texture.Height));
+                //     // storedTextures[parameter] = new StoredTexture(texture, buffer);
+                //     return;
+                // }
+                // else
+                // {
+                    Main.NewText($"Warning: {texturePath} does not exist in {ToolConfig.Instance.TextureSubdirectorySuffix} folder. fix '{parameter}' parameter in the .json to fix");
+                    ELITEShaderTool.Instance.MainSystem.BlockadeRendering();
+                    return;
+                // }
             }
 
             using(var stream = System.IO.File.OpenRead($@"{inputShaderData.textureDirectory}\{texturePath}")){
@@ -176,6 +199,7 @@ namespace ELITEShaderTool.Scripts
         public Dictionary<string, VectorSerialize>? VectorParams {get; set;}
         // public Dictionary<string, VectorSerialize[]> vectorListParams {get; set;}
         public Dictionary<string, bool>? BoolParams {get; set;}
+        public bool IsScreenShader {get; set;}
     }
 
     public class TextureSerialize
