@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ELITEShaderTool")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c8ba35331252c83602c750237587e1f418e497e6")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+76023368c306a5e258872c8c67956552412c2784")]
 [assembly: System.Reflection.AssemblyProductAttribute("ELITEShaderTool")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ELITEShaderTool")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -354,7 +354,7 @@ namespace ELITEShaderTool
             if(activeDisplayedShader.useable && ToolConfig.Instance.showQuad)
             {
                 // RenderOnScreen();
-                Main.NewText(screen);
+                // Main.NewText(screen);
                 if (screen)
                 {
                     RenderOnScreen();
